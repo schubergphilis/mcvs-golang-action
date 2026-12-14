@@ -50,7 +50,7 @@ vars:
   COVERPROFILE_UNIQUE: "unique_{{.COVERPROFILE}}"
   GOLANGCI_LINT_CONFIG_PATH: '{{.GOLANGCI_LINT_CONFIG_PATH | default ".golangci.yml"}}'
   GOLANGCI_LINT_INSTALL_ATTEMPTS: "{{.GOLANGCI_LINT_INSTALL_ATTEMPTS | default 3}}"
-  GOLANGCI_LINT_VERSION: v2.15.0
+  GOLANGCI_LINT_VERSION: v2.16.0
   GOLANGCI_LINT_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.GOLANGCI_LINT_VERSION}} | sed -e "s|v||"
   GOLANGCI_LINT_RUN_TIMEOUT_MINUTES: "{{.GOLANGCI_LINT_RUN_TIMEOUT_MINUTES | default 3}}"
@@ -68,7 +68,7 @@ vars:
   GOTESTSUM_FORMAT: '{{.GOTESTSUM_FORMAT | default "testname"}}'
   GOTESTSUM_VERSION: v1.13.0
   GO_SWAGGER: "{{.GOBIN}}/swagger"
-  GO_SWAGGER_VERSION: v0.36.8
+  GO_SWAGGER_VERSION: v0.37.0
   OSV_SCANNER_VERSION: v2.7.1
   OSV_SCANNER_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.OSV_SCANNER_VERSION}} | sed -e "s|v||"
@@ -86,7 +86,7 @@ vars:
   GRAPHQL_LINTER_VERSION: v0.5.0
   GTA_BASE_BRANCH: '{{.GTA_BASE_BRANCH | default "main"}}'
   GTA_PARTIAL_TESTING: '{{.GTA_PARTIAL_TESTING | default "false"}}'
-  GTA_VERSION: v0.2.0
+  GTA_VERSION: v0.3.0
   HELM_VERSION: v3.16.2
   MCVS_TEXTTIDY_BIN: "{{.GOBIN}}/mcvs-texttidy"
   MCVS_TEXTTIDY_VERSION: 0.1.0
@@ -94,7 +94,7 @@ vars:
   MOCKERY_VERSION: v3.9.2
   OPA_BIN: "{{.GOBIN}}/opa"
   OPA_FMT: "{{.OPA_BIN}} fmt ."
-  OPA_VERSION: v1.23.0
+  OPA_VERSION: v1.23.2
   OPA_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.OPA_VERSION}} | sed -e "s|v||"
   OS_COMMAND: uname
@@ -103,7 +103,7 @@ vars:
   OS_COMMAND_TYPE_ARCHITECTURE:
     sh: "{{.OS_COMMAND}} -m"
   PRESENT_BIN: "{{.GOBIN}}/present"
-  PRESENT_VERSION: v0.53.0
+  PRESENT_VERSION: v0.54.0
   PRESENT_PRESENTATIONS_HOME: '{{.PRESENT_PRESENTATIONS_HOME | default "./docs/presentations"}}'
   REGAL_BIN: "{{.GOBIN}}/regal"
   REGAL_VERSION: v0.43.0
@@ -117,7 +117,7 @@ vars:
   TEST_TIMEOUT: '{{.TEST_TIMEOUT | default "4m0s"}}'
   WSL_BIN: "{{.GOBIN}}/wsl"
   WSL_VERSION: v5.9.0
-  YQ_VERSION: v4.54.3
+  YQ_VERSION: v4.55.1
 tasks:
   build-golang-download-modules:
     cmds:
