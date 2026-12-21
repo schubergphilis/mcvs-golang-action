@@ -68,8 +68,8 @@ vars:
   GOTESTSUM_FORMAT: '{{.GOTESTSUM_FORMAT | default "testname"}}'
   GOTESTSUM_VERSION: v1.13.0
   GO_SWAGGER: "{{.GOBIN}}/swagger"
-  GO_SWAGGER_VERSION: v0.37.0
-  OSV_SCANNER_VERSION: v2.7.1
+  GO_SWAGGER_VERSION: v0.38.0
+  OSV_SCANNER_VERSION: v2.8.0
   OSV_SCANNER_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.OSV_SCANNER_VERSION}} | sed -e "s|v||"
   OSV_SCANNER_BIN: "{{.GOBIN}}/osv-scanner"
@@ -94,7 +94,7 @@ vars:
   MOCKERY_VERSION: v3.9.2
   OPA_BIN: "{{.GOBIN}}/opa"
   OPA_FMT: "{{.OPA_BIN}} fmt ."
-  OPA_VERSION: v1.23.2
+  OPA_VERSION: v1.23.3
   OPA_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.OPA_VERSION}} | sed -e "s|v||"
   OS_COMMAND: uname
@@ -106,7 +106,7 @@ vars:
   PRESENT_VERSION: v0.54.0
   PRESENT_PRESENTATIONS_HOME: '{{.PRESENT_PRESENTATIONS_HOME | default "./docs/presentations"}}'
   REGAL_BIN: "{{.GOBIN}}/regal"
-  REGAL_VERSION: v0.43.0
+  REGAL_VERSION: v0.45.0
   REGAL_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.REGAL_VERSION}} | sed -e "s|v||"
   SED_INSERT_ADDITION:
