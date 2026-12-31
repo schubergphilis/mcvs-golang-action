@@ -383,10 +383,34 @@ tasks:
   osv-scanner-install:
     cmds:
       - |
-        osv_scanner_version=$(echo "{{.OSV_SCANNER_VERSION}}" | cut -d '.' -f 1)
+        set -eu
+
         if ! {{.OSV_SCANNER_BIN}} --version 2>/dev/null | grep -q "{{.OSV_SCANNER_VERSION_WITHOUT_V_PREFIX}}"; then
           echo "Installing osv-scanner version {{.OSV_SCANNER_VERSION}}..."
-          go install github.com/google/osv-scanner/${osv_scanner_version}/cmd/osv-scanner@{{.OSV_SCANNER_VERSION}}
+          # The release assets are named osv-scanner_<os>_<arch>, with arch
+          # amd64 or arm64, while `uname` reports x86_64 or aarch64.
+          osv_scanner_os="$(echo "{{.OS_COMMAND_TYPE}}" | tr '[:upper:]' '[:lower:]')"
+          osv_scanner_architecture="{{.OS_COMMAND_TYPE_ARCHITECTURE}}"
+          case "${osv_scanner_architecture}" in
+            x86_64) osv_scanner_architecture=amd64 ;;
+            aarch64|arm64) osv_scanner_architecture=arm64 ;;
+          esac
+          osv_scanner_asset="osv-scanner_${osv_scanner_os}_${osv_scanner_architecture}"
+          osv_scanner_url="https://github.com/google/osv-scanner/releases/download/{{.OSV_SCANNER_VERSION}}"
+          # Verify the binary against the SHA256SUMS of the same release,
+          # so the check keeps working when OSV_SCANNER_VERSION is bumped.
+          osv_scanner_tmp="$(mktemp -d)"
+          trap 'rm -rf "${osv_scanner_tmp}"' EXIT
+          curl -fsSL -o "${osv_scanner_tmp}/${osv_scanner_asset}" "${osv_scanner_url}/${osv_scanner_asset}"
+          curl -fsSL -o "${osv_scanner_tmp}/SHA256SUMS" "${osv_scanner_url}/osv-scanner_SHA256SUMS"
+          if ! grep " ${osv_scanner_asset}\$" "${osv_scanner_tmp}/SHA256SUMS" > "${osv_scanner_tmp}/checksum"; then
+            echo "no checksum for ${osv_scanner_asset} in osv-scanner {{.OSV_SCANNER_VERSION}} SHA256SUMS" >&2
+            exit 1
+          fi
+          (cd "${osv_scanner_tmp}" && shasum -a 256 -c checksum)
+          mkdir -p "$(dirname {{.OSV_SCANNER_BIN}})"
+          mv "${osv_scanner_tmp}/${osv_scanner_asset}" {{.OSV_SCANNER_BIN}}
+          chmod +x {{.OSV_SCANNER_BIN}}
         fi
     silent: true
   osv-scanner:
