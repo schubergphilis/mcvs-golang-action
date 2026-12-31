@@ -43,7 +43,8 @@
 #   1. Add a new entry to PACKAGES_TO_BE_UPDATED:
 #        "EXAMPLEPKG_VERSION EXAMPLEPKG_VERSION examplepkg latest_stable_package_version_on_github example/examplepkg"
 #
-# That's it! No other code changes are required.
+# That's it! No other code changes are required, unless the Taskfile pins the
+# checksums of the package: then add it to PINNED_CHECKSUMS as well.
 #
 # TIP: Prefer short and readable display names.
 ###############################################################################
@@ -64,6 +65,12 @@ readonly PACKAGES_TO_BE_UPDATED=(
   "YQ_VERSION YQ_VERSION yq latest_stable_package_version_on_github mikefarah/yq"
   "GTA_VERSION GTA_VERSION gta latest_stable_package_version_on_github digitalocean/gta"
   "WSL_VERSION WSL_VERSION wsl latest_stable_package_version_on_github bombsimon/wsl"
+)
+# Packages that are installed from a release binary, of which the checksums are
+# pinned in the Taskfile: "VERSION_VAR CHECKSUMS_VAR DISPLAY_NAME REPOSITORY"
+readonly PINNED_CHECKSUMS=(
+  "OSV_SCANNER_VERSION OSV_SCANNER_SHA256SUMS osv-scanner google/osv-scanner"
+  "REGAL_VERSION REGAL_SHA256SUMS regal open-policy-agent/regal"
 )
 # packages whose version lookup failed; main fails the run at the end if any
 FAILED_LOOKUPS=()
@@ -184,30 +191,57 @@ create_or_edit_pr() {
     --title "${PR_TITLE}"
 }
 
-# The osv-scanner checksums are pinned in the Taskfile, so they have to change
-# together with the version. They are left alone when the version is unchanged,
-# so that a replaced release asset is not silently accepted.
-update_osv_scanner_checksums() {
-  local new_version="${OSV_SCANNER_VERSION:-}"
-  local checksums
+# Prints the checksums of a release, for the assets that are pinned already.
+# Fails if one of them has no checksum.
+release_checksums() {
+  local repository="$1"
+  local version="$2"
+  local pinned_checksums="$3"
+  local release
+  local asset
+  local digest
 
-  if [[ -z "${new_version}" || "${new_version}" == "$(yq -r '.vars.OSV_SCANNER_VERSION' "$BUILD_TASKFILE")" ]]; then
-    return
-  fi
+  release="$(gh api "repos/${repository}/releases/tags/${version}")" || return 1
 
-  checksums="$(gh api "repos/google/osv-scanner/releases/tags/${new_version}" | \
-    jq -r '.assets | sort_by(.name)[] | select(.name | test("^osv-scanner_(darwin|linux)_(amd64|arm64)$")) | "\(.digest // "" | ltrimstr("sha256:"))  \(.name)"')" || checksums=""
+  while read -r _ asset; do
+    digest="$(jq -r --arg name "${asset}" '.assets[] | select(.name == $name) | .digest' <<<"${release}")" || return 1
 
-  if [[ "$(grep -cE '^[0-9a-f]{64}  ' <<<"${checksums}")" != "4" ]]; then
-    echo "Warning: failed to determine the checksums of osv-scanner ${new_version}, keeping the current version" >&2
-    FAILED_LOOKUPS+=("osv-scanner-checksums")
-    unset OSV_SCANNER_VERSION
+    if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      return 1
+    fi
 
-    return
-  fi
+    echo "${digest#sha256:}  ${asset}"
+  done <<<"${pinned_checksums}"
+}
 
-  OSV_SCANNER_SHA256SUMS="${checksums}"$'\n' \
-    yq -i '.vars.OSV_SCANNER_SHA256SUMS = strenv(OSV_SCANNER_SHA256SUMS)' "$BUILD_TASKFILE"
+# Pinned checksums have to change together with the version. They are left
+# alone when the version is unchanged, so that a replaced release asset is not
+# silently accepted.
+update_pinned_checksums() {
+  local entry
+  local version_var checksums_var display_name repository
+  local new_version checksums
+
+  for entry in "${PINNED_CHECKSUMS[@]}"; do
+    read -r version_var checksums_var display_name repository <<<"${entry}"
+    new_version="${!version_var:-}"
+
+    if [[ -z "${new_version}" || "${new_version}" == "$(yq -r ".vars.${version_var}" "$BUILD_TASKFILE")" ]]; then
+      continue
+    fi
+
+    checksums="$(yq -r ".vars.${checksums_var}" "$BUILD_TASKFILE")"
+
+    if ! checksums="$(release_checksums "${repository}" "${new_version}" "${checksums}")"; then
+      echo "Warning: failed to determine the checksums of ${display_name} ${new_version}, keeping the current version" >&2
+      FAILED_LOOKUPS+=("${display_name}-checksums")
+      unset "${version_var}"
+      continue
+    fi
+
+    export "${checksums_var}=${checksums}"$'\n'
+    yq -i ".vars.${checksums_var} = strenv(${checksums_var})" "$BUILD_TASKFILE"
+  done
 }
 
 generate_pr_body_with_updates() {
@@ -282,7 +316,7 @@ main() {
 
   latest_stable_package_versions
   checkout_branch_required_to_apply_package_version_updates
-  update_osv_scanner_checksums
+  update_pinned_checksums
   generate_pr_body_with_updates
   update_task_version
   replace_versions_with_latest_stable_package_versions
