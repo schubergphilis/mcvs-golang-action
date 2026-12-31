@@ -113,6 +113,12 @@ vars:
   PRESENT_VERSION: v0.54.0
   PRESENT_PRESENTATIONS_HOME: '{{.PRESENT_PRESENTATIONS_HOME | default "./docs/presentations"}}'
   REGAL_BIN: "{{.GOBIN}}/regal"
+  # Pinned here, as a release and its checksums can be replaced together. The
+  # package-version-updater updates them when REGAL_VERSION is bumped.
+  REGAL_SHA256SUMS: |
+    31bd6653c97509c5d2d8c63d373d1f1c1c64aa774abad63d32cc5c51dfc77f87  regal_Darwin_arm64
+    329e515b2f3d9a12ae708224bfb109e679c1edbc0d91f2f95c763a7df111a549  regal_Linux_arm64
+    1fcefefe6d0e038dfa129914d96a7e3b3341b149c7d33a964b6db4bf1e8ef732  regal_Linux_x86_64
   REGAL_VERSION: v0.45.0
   REGAL_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.REGAL_VERSION}} | sed -e "s|v||"
@@ -762,27 +768,18 @@ tasks:
           # regal version installed using `go install` does not include
           # version, see: https://github.com/open-policy-agent/regal/issues/1275
           echo "Installing regal version {{.REGAL_VERSION}}..."
-          # The regal release assets use arm64, while `uname -m` reports
-          # aarch64 on Linux.
-          regal_architecture="{{.OS_COMMAND_TYPE_ARCHITECTURE}}"
-          if [ "${regal_architecture}" = "aarch64" ]; then
-            regal_architecture=arm64
-          fi
-          regal_asset="regal_{{.OS_COMMAND_TYPE}}_${regal_architecture}"
-          regal_url="https://github.com/open-policy-agent/regal/releases/download/{{.REGAL_VERSION}}"
-          # Verify the binary against the checksums.txt of the same release,
-          # so the check keeps working when REGAL_VERSION is bumped.
-          regal_tmp="$(mktemp -d)"
-          trap 'rm -rf "${regal_tmp}"' EXIT
-          curl -fsSL -o "${regal_tmp}/${regal_asset}" "${regal_url}/${regal_asset}"
-          curl -fsSL -o "${regal_tmp}/checksums.txt" "${regal_url}/checksums.txt"
-          if ! grep " ${regal_asset}\$" "${regal_tmp}/checksums.txt" > "${regal_tmp}/checksum"; then
-            echo "no checksum for ${regal_asset} in regal {{.REGAL_VERSION}} checksums.txt" >&2
+          regal_asset="regal_{{.OS_COMMAND_TYPE}}_{{ARCH | replace "amd64" "x86_64"}}"
+          if ! regal_checksum="$(echo "{{.REGAL_SHA256SUMS}}" | grep " ${regal_asset}\$")"; then
+            echo "regal cannot be installed on {{OS}}/{{ARCH}}: no checksum pinned for ${regal_asset}" >&2
             exit 1
           fi
-          (cd "${regal_tmp}" && shasum -a 256 -c checksum)
-          mv "${regal_tmp}/${regal_asset}" {{.REGAL_BIN}}
-          chmod +x {{.REGAL_BIN}}
+          regal_tmp="$(mktemp -d)"
+          trap 'rm -rf "${regal_tmp}"' EXIT
+          cd "${regal_tmp}"
+          curl -fsSLO "https://github.com/open-policy-agent/regal/releases/download/{{.REGAL_VERSION}}/${regal_asset}"
+          echo "${regal_checksum}" | shasum -a 256 -c -
+          mkdir -p "{{.GOBIN}}"
+          install -m 755 "${regal_asset}" "{{.REGAL_BIN}}"
         fi
     silent: true
   regal-run:
