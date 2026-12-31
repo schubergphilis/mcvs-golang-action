@@ -122,6 +122,64 @@ JSON
   [ "$(yq -r '.vars.MOCKERY_VERSION' "${BUILD_TASKFILE}")" = "v3.1.0" ]
 }
 
+osv_scanner_taskfile() {
+  cat >"${BUILD_TASKFILE}" <<'YAML'
+vars:
+  OSV_SCANNER_SHA256SUMS: |
+    old  osv-scanner_linux_amd64
+  OSV_SCANNER_VERSION: v2.0.0
+YAML
+}
+
+# prints a release with the given digest for every asset
+osv_scanner_release_json() {
+  jq -n --arg digest "$1" '{assets: [
+    "osv-scanner_linux_arm64", "osv-scanner_linux_amd64",
+    "osv-scanner_darwin_arm64", "osv-scanner_darwin_amd64",
+    "osv-scanner_windows_amd64.exe", "osv-scanner_SHA256SUMS"
+  ] | map({name: ., digest: $digest})}'
+}
+
+@test "update_osv_scanner_checksums pins the checksums of a new version" {
+  osv_scanner_taskfile
+  local sha
+  sha="$(printf 'a%.0s' {1..64})"
+  gh() { record gh "$@"; osv_scanner_release_json "sha256:${sha}"; }
+  export OSV_SCANNER_VERSION=v2.1.0
+
+  update_osv_scanner_checksums
+
+  [ "$(cat "${CALLS}")" = "gh api repos/google/osv-scanner/releases/tags/v2.1.0" ]
+  [ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" = "${sha}  osv-scanner_darwin_amd64
+${sha}  osv-scanner_darwin_arm64
+${sha}  osv-scanner_linux_amd64
+${sha}  osv-scanner_linux_arm64" ]
+  grep -q "OSV_SCANNER_SHA256SUMS: |$" "${BUILD_TASKFILE}"
+}
+
+@test "update_osv_scanner_checksums keeps the checksums of an unchanged version" {
+  osv_scanner_taskfile
+  gh() { record gh "$@"; }
+  export OSV_SCANNER_VERSION=v2.0.0
+
+  update_osv_scanner_checksums
+
+  [ ! -e "${CALLS}" ]
+  [ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" = "old  osv-scanner_linux_amd64" ]
+}
+
+@test "update_osv_scanner_checksums keeps the version when checksums are missing" {
+  osv_scanner_taskfile
+  gh() { osv_scanner_release_json ""; }
+  export OSV_SCANNER_VERSION=v2.1.0
+
+  update_osv_scanner_checksums 2>/dev/null
+
+  [ -z "${OSV_SCANNER_VERSION:-}" ]
+  [ "${FAILED_LOOKUPS[*]}" = "osv-scanner-checksums" ]
+  [ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" = "old  osv-scanner_linux_amd64" ]
+}
+
 @test "update_task_version updates action.yml and the PR body" {
   latest_stable_package_version_on_github() { record "$@"; echo v3.2.0; }
   PR_BODY=""

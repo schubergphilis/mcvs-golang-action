@@ -69,6 +69,13 @@ vars:
   GOTESTSUM_VERSION: v1.13.0
   GO_SWAGGER: "{{.GOBIN}}/swagger"
   GO_SWAGGER_VERSION: v0.38.0
+  # Pinned here, as a release and its checksums can be replaced together. The
+  # package-version-updater updates them when OSV_SCANNER_VERSION is bumped.
+  OSV_SCANNER_SHA256SUMS: |
+    a4c9f489224ef5e0696fb7bb4d85bacdf24b668107af0c072f91298d68662c45  osv-scanner_darwin_amd64
+    93c32a5854767fe0d99a5065ee082d9d9f62a20499b3dae2d0d7d21e62d84fe5  osv-scanner_darwin_arm64
+    57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  osv-scanner_linux_amd64
+    883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc  osv-scanner_linux_arm64
   OSV_SCANNER_VERSION: v2.8.1
   OSV_SCANNER_VERSION_WITHOUT_V_PREFIX: # the version found by the package-version-updater contains a 'v' prefix
     sh: echo {{.OSV_SCANNER_VERSION}} | sed -e "s|v||"
@@ -388,13 +395,11 @@ tasks:
         if ! {{.OSV_SCANNER_BIN}} --version 2>/dev/null | grep -q "{{.OSV_SCANNER_VERSION_WITHOUT_V_PREFIX}}"; then
           echo "Installing osv-scanner version {{.OSV_SCANNER_VERSION}}..."
           osv_scanner_asset="osv-scanner_{{OS}}_{{ARCH}}"
-          osv_scanner_url="https://github.com/google/osv-scanner/releases/download/{{.OSV_SCANNER_VERSION}}"
           osv_scanner_tmp="$(mktemp -d)"
           trap 'rm -rf "${osv_scanner_tmp}"' EXIT
           cd "${osv_scanner_tmp}"
-          curl -fsSLO "${osv_scanner_url}/${osv_scanner_asset}"
-          curl -fsSLO "${osv_scanner_url}/osv-scanner_SHA256SUMS"
-          grep " ${osv_scanner_asset}\$" osv-scanner_SHA256SUMS | shasum -a 256 -c -
+          curl -fsSLO "https://github.com/google/osv-scanner/releases/download/{{.OSV_SCANNER_VERSION}}/${osv_scanner_asset}"
+          echo "{{.OSV_SCANNER_SHA256SUMS}}" | grep " ${osv_scanner_asset}\$" | shasum -a 256 -c -
           mkdir -p "{{.GOBIN}}"
           install -m 755 "${osv_scanner_asset}" "{{.OSV_SCANNER_BIN}}"
         fi

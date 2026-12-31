@@ -184,6 +184,32 @@ create_or_edit_pr() {
     --title "${PR_TITLE}"
 }
 
+# The osv-scanner checksums are pinned in the Taskfile, so they have to change
+# together with the version. They are left alone when the version is unchanged,
+# so that a replaced release asset is not silently accepted.
+update_osv_scanner_checksums() {
+  local new_version="${OSV_SCANNER_VERSION:-}"
+  local checksums
+
+  if [[ -z "${new_version}" || "${new_version}" == "$(yq -r '.vars.OSV_SCANNER_VERSION' "$BUILD_TASKFILE")" ]]; then
+    return
+  fi
+
+  checksums="$(gh api "repos/google/osv-scanner/releases/tags/${new_version}" | \
+    jq -r '.assets | sort_by(.name)[] | select(.name | test("^osv-scanner_(darwin|linux)_(amd64|arm64)$")) | "\(.digest // "" | ltrimstr("sha256:"))  \(.name)"')" || checksums=""
+
+  if [[ "$(grep -cE '^[0-9a-f]{64}  ' <<<"${checksums}")" != "4" ]]; then
+    echo "Warning: failed to determine the checksums of osv-scanner ${new_version}, keeping the current version" >&2
+    FAILED_LOOKUPS+=("osv-scanner-checksums")
+    unset OSV_SCANNER_VERSION
+
+    return
+  fi
+
+  OSV_SCANNER_SHA256SUMS="${checksums}"$'\n' \
+    yq -i '.vars.OSV_SCANNER_SHA256SUMS = strenv(OSV_SCANNER_SHA256SUMS)' "$BUILD_TASKFILE"
+}
+
 generate_pr_body_with_updates() {
   local dep
   local pr_body=""
@@ -256,6 +282,7 @@ main() {
 
   latest_stable_package_versions
   checkout_branch_required_to_apply_package_version_updates
+  update_osv_scanner_checksums
   generate_pr_body_with_updates
   update_task_version
   replace_versions_with_latest_stable_package_versions
