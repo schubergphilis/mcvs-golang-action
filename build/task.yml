@@ -769,11 +769,15 @@ tasks:
           # version, see: https://github.com/open-policy-agent/regal/issues/1275
           echo "Installing regal version {{.REGAL_VERSION}}..."
           regal_asset="regal_{{.OS_COMMAND_TYPE}}_{{ARCH | replace "amd64" "x86_64"}}"
+          if ! regal_checksum="$(echo "{{.REGAL_SHA256SUMS}}" | grep " ${regal_asset}\$")"; then
+            echo "regal cannot be installed on {{OS}}/{{ARCH}}: no checksum pinned for ${regal_asset}" >&2
+            exit 1
+          fi
           regal_tmp="$(mktemp -d)"
           trap 'rm -rf "${regal_tmp}"' EXIT
           cd "${regal_tmp}"
           curl -fsSLO "https://github.com/open-policy-agent/regal/releases/download/{{.REGAL_VERSION}}/${regal_asset}"
-          echo "{{.REGAL_SHA256SUMS}}" | grep " ${regal_asset}\$" | shasum -a 256 -c -
+          echo "${regal_checksum}" | shasum -a 256 -c -
           mkdir -p "{{.GOBIN}}"
           install -m 755 "${regal_asset}" "{{.REGAL_BIN}}"
         fi

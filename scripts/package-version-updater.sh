@@ -61,7 +61,7 @@ readonly PACKAGES_TO_BE_UPDATED=(
   "OPA_VERSION OPA_VERSION opa latest_stable_package_version_on_github open-policy-agent/opa"
   "OSV_SCANNER_VERSION OSV_SCANNER_VERSION osv-scanner latest_stable_package_version_on_github google/osv-scanner"
   "PRESENT_VERSION PRESENT_VERSION present go_list_latest_version golang.org/x/tools"
-  "REGAL_VERSION REGAL_VERSION regal latest_stable_package_version_on_github StyraOSS/regal"
+  "REGAL_VERSION REGAL_VERSION regal latest_stable_package_version_on_github open-policy-agent/regal"
   "YQ_VERSION YQ_VERSION yq latest_stable_package_version_on_github mikefarah/yq"
   "GTA_VERSION GTA_VERSION gta latest_stable_package_version_on_github digitalocean/gta"
   "WSL_VERSION WSL_VERSION wsl latest_stable_package_version_on_github bombsimon/wsl"

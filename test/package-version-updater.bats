@@ -135,28 +135,32 @@ vars:
 YAML
 }
 
-# prints a release with the given digest for every asset
+# prints a sha256 checksum that consists of the given digit only
+sha() {
+  printf "$1%.0s" {1..64}
+}
+
+# prints a release in which every asset has its own digest: the sha of its
+# position in the list
 release_json() {
-  jq -n --arg digest "$1" '{assets: [
+  jq -n '{assets: [
     "osv-scanner_linux_amd64", "osv-scanner_darwin_arm64",
     "osv-scanner_windows_amd64.exe", "regal_Linux_x86_64", "checksums.txt"
-  ] | map({name: ., digest: $digest})}'
+  ] | to_entries | map({name: .value, digest: "sha256:\("\(.key)" * 64)"})}'
 }
 
 @test "update_pinned_checksums pins the checksums of new versions" {
   pinned_checksums_taskfile
-  local sha
-  sha="$(printf 'a%.0s' {1..64})"
-  gh() { record gh "$@"; release_json "sha256:${sha}"; }
+  gh() { record gh "$@"; release_json; }
   export OSV_SCANNER_VERSION=v2.1.0 REGAL_VERSION=v0.2.0
 
   update_pinned_checksums
 
   [ "$(cat "${CALLS}")" = "gh api repos/google/osv-scanner/releases/tags/v2.1.0
 gh api repos/open-policy-agent/regal/releases/tags/v0.2.0" ]
-  [ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" = "${sha}  osv-scanner_darwin_arm64
-${sha}  osv-scanner_linux_amd64" ]
-  [ "$(yq -r '.vars.REGAL_SHA256SUMS' "${BUILD_TASKFILE}")" = "${sha}  regal_Linux_x86_64" ]
+  [ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" = "$(sha 1)  osv-scanner_darwin_arm64
+$(sha 0)  osv-scanner_linux_amd64" ]
+  [ "$(yq -r '.vars.REGAL_SHA256SUMS' "${BUILD_TASKFILE}")" = "$(sha 3)  regal_Linux_x86_64" ]
   grep -q "REGAL_SHA256SUMS: |$" "${BUILD_TASKFILE}"
 }
 
@@ -174,12 +178,10 @@ ${sha}  osv-scanner_linux_amd64" ]
 
 @test "update_pinned_checksums keeps only the version of which checksums are missing" {
   pinned_checksums_taskfile
-  local sha
-  sha="$(printf 'a%.0s' {1..64})"
   gh() {
     case "$2" in
-      *osv-scanner*) release_json "" ;;
-      *) release_json "sha256:${sha}" ;;
+      *osv-scanner*) release_json | jq '.assets[].digest = ""' ;;
+      *) release_json ;;
     esac
   }
   export OSV_SCANNER_VERSION=v2.1.0 REGAL_VERSION=v0.2.0
@@ -190,18 +192,21 @@ ${sha}  osv-scanner_linux_amd64" ]
   [ "${REGAL_VERSION}" = "v0.2.0" ]
   [ "${FAILED_LOOKUPS[*]}" = "osv-scanner-checksums" ]
   [[ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" == "old "* ]]
-  [ "$(yq -r '.vars.REGAL_SHA256SUMS' "${BUILD_TASKFILE}")" = "${sha}  regal_Linux_x86_64" ]
+  [ "$(yq -r '.vars.REGAL_SHA256SUMS' "${BUILD_TASKFILE}")" = "$(sha 3)  regal_Linux_x86_64" ]
 }
 
-@test "update_pinned_checksums keeps the version when an asset is gone" {
+@test "update_pinned_checksums keeps all checksums when only a later asset is gone" {
   pinned_checksums_taskfile
-  gh() { echo '{"assets": []}'; }
-  export REGAL_VERSION=v0.2.0
+  cp "${BUILD_TASKFILE}" before.yml
+  # the first pinned asset is present, the second one is not
+  gh() { release_json | jq 'del(.assets[] | select(.name == "osv-scanner_linux_amd64"))'; }
+  export OSV_SCANNER_VERSION=v2.1.0
 
   update_pinned_checksums 2>/dev/null
 
-  [ -z "${REGAL_VERSION:-}" ]
-  [ "${FAILED_LOOKUPS[*]}" = "regal-checksums" ]
+  [ -z "${OSV_SCANNER_VERSION:-}" ]
+  [ "${FAILED_LOOKUPS[*]}" = "osv-scanner-checksums" ]
+  cmp before.yml "${BUILD_TASKFILE}"
 }
 
 @test "update_task_version updates action.yml and the PR body" {
