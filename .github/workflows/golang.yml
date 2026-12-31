@@ -70,4 +70,28 @@ jobs:
             echo "the token is in the environment of later steps"
             exit 1
           fi
-          git ls-remote "https://github.com/${GITHUB_REPOSITORY}" HEAD
+          # Every request carries the credentials, none waits for a 401.
+          trace="$(
+            GIT_TRACE_CURL=1 git ls-remote \
+              "https://github.com/${GITHUB_REPOSITORY}" HEAD 2>&1
+          )"
+          requests="$(grep -cE 'Send header: (GET|POST) ' <<< "${trace}")"
+          authenticated="$(
+            grep -ci 'Send header: authorization: basic' <<< "${trace}"
+          )"
+          echo "requests: ${requests}, authenticated: ${authenticated}"
+          test "${requests}" -gt 0
+          test "${requests}" = "${authenticated}"
+          # actions/checkout with persist-credentials leaves an extraheader in
+          # the repository. Git must not send two Authorization headers then.
+          basic="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic ${basic}"
+          trace="$(GIT_TRACE_CURL=1 git ls-remote origin HEAD 2>&1)"
+          requests="$(grep -cE 'Send header: (GET|POST) ' <<< "${trace}")"
+          authenticated="$(
+            grep -ci 'Send header: authorization: basic' <<< "${trace}"
+          )"
+          echo "requests: ${requests}, authenticated: ${authenticated}"
+          test "${requests}" -gt 0
+          test "${requests}" = "${authenticated}"
