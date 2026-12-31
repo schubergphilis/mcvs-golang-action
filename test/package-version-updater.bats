@@ -131,29 +131,33 @@ vars:
 YAML
 }
 
-# prints a release with the given digest for every asset
+# prints a sha256 checksum that consists of the given digit only
+sha() {
+  printf "$1%.0s" {1..64}
+}
+
+# prints a release in which every asset has its own digest: the sha of its
+# position in the list
 osv_scanner_release_json() {
-  jq -n --arg digest "$1" '{assets: [
+  jq -n '{assets: [
     "osv-scanner_linux_arm64", "osv-scanner_linux_amd64",
     "osv-scanner_darwin_arm64", "osv-scanner_darwin_amd64",
     "osv-scanner_windows_amd64.exe", "osv-scanner_SHA256SUMS"
-  ] | map({name: ., digest: $digest})}'
+  ] | to_entries | map({name: .value, digest: "sha256:\("\(.key)" * 64)"})}'
 }
 
 @test "update_osv_scanner_checksums pins the checksums of a new version" {
   osv_scanner_taskfile
-  local sha
-  sha="$(printf 'a%.0s' {1..64})"
-  gh() { record gh "$@"; osv_scanner_release_json "sha256:${sha}"; }
+  gh() { record gh "$@"; osv_scanner_release_json; }
   export OSV_SCANNER_VERSION=v2.1.0
 
   update_osv_scanner_checksums
 
   [ "$(cat "${CALLS}")" = "gh api repos/google/osv-scanner/releases/tags/v2.1.0" ]
-  [ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" = "${sha}  osv-scanner_darwin_amd64
-${sha}  osv-scanner_darwin_arm64
-${sha}  osv-scanner_linux_amd64
-${sha}  osv-scanner_linux_arm64" ]
+  [ "$(yq -r '.vars.OSV_SCANNER_SHA256SUMS' "${BUILD_TASKFILE}")" = "$(sha 3)  osv-scanner_darwin_amd64
+$(sha 2)  osv-scanner_darwin_arm64
+$(sha 1)  osv-scanner_linux_amd64
+$(sha 0)  osv-scanner_linux_arm64" ]
   grep -q "OSV_SCANNER_SHA256SUMS: |$" "${BUILD_TASKFILE}"
 }
 
@@ -170,7 +174,7 @@ ${sha}  osv-scanner_linux_arm64" ]
 
 @test "update_osv_scanner_checksums keeps the version when checksums are missing" {
   osv_scanner_taskfile
-  gh() { osv_scanner_release_json ""; }
+  gh() { osv_scanner_release_json | jq '.assets[].digest = ""'; }
   export OSV_SCANNER_VERSION=v2.1.0
 
   update_osv_scanner_checksums 2>/dev/null

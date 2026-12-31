@@ -395,11 +395,15 @@ tasks:
         if ! {{.OSV_SCANNER_BIN}} --version 2>/dev/null | grep -q "{{.OSV_SCANNER_VERSION_WITHOUT_V_PREFIX}}"; then
           echo "Installing osv-scanner version {{.OSV_SCANNER_VERSION}}..."
           osv_scanner_asset="osv-scanner_{{OS}}_{{ARCH}}"
+          if ! osv_scanner_checksum="$(echo "{{.OSV_SCANNER_SHA256SUMS}}" | grep " ${osv_scanner_asset}\$")"; then
+            echo "osv-scanner cannot be installed on {{OS}}/{{ARCH}}: no checksum pinned for ${osv_scanner_asset}" >&2
+            exit 1
+          fi
           osv_scanner_tmp="$(mktemp -d)"
           trap 'rm -rf "${osv_scanner_tmp}"' EXIT
           cd "${osv_scanner_tmp}"
           curl -fsSLO "https://github.com/google/osv-scanner/releases/download/{{.OSV_SCANNER_VERSION}}/${osv_scanner_asset}"
-          echo "{{.OSV_SCANNER_SHA256SUMS}}" | grep " ${osv_scanner_asset}\$" | shasum -a 256 -c -
+          echo "${osv_scanner_checksum}" | shasum -a 256 -c -
           mkdir -p "{{.GOBIN}}"
           install -m 755 "${osv_scanner_asset}" "{{.OSV_SCANNER_BIN}}"
         fi
