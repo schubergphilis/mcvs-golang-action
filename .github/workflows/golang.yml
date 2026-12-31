@@ -34,3 +34,40 @@ jobs:
           go-cache: true
           task-install: yes
           testing-type: ${{ matrix.args.testing-type }}
+  private-go-modules-credentials:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      # Set before the action runs, to check that it keeps existing entries.
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: user.name
+      GIT_CONFIG_VALUE_0: existing-entry
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          # yamllint disable-line rule:line-length
+          github-token-for-downloading-private-go-modules: ${{ secrets.GITHUB_TOKEN }}
+      - name: check the git credentials for private go modules
+        env:
+          GIT_TERMINAL_PROMPT: 0
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          filled="$(
+            printf 'protocol=https\nhost=github.com\n\n' | git credential fill
+          )"
+          grep -qx 'username=x-access-token' <<< "${filled}"
+          grep -qxF "password=${GITHUB_TOKEN}" <<< "${filled}"
+          test "$(git config --get user.name)" = existing-entry
+          proactive_auth="$(
+            git config --get-urlmatch http.proactiveAuth https://github.com/
+          )"
+          test "${proactive_auth}" = basic
+          test ! -e ~/.git-credentials
+          if env | grep -v '^GITHUB_TOKEN=' | grep -qF "${GITHUB_TOKEN}"; then
+            echo "the token is in the environment of later steps"
+            exit 1
+          fi
+          git ls-remote "https://github.com/${GITHUB_REPOSITORY}" HEAD
